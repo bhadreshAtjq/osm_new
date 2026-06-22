@@ -1,0 +1,165 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  admin
+  evaluator
+}
+
+enum PaperStatus {
+  draft
+  active
+  closed
+}
+
+enum DocType {
+  question_paper
+  answer_key
+}
+
+enum ChoiceType {
+  none
+  or
+  any_n
+}
+
+enum BookletStatus {
+  pending
+  in_progress
+  evaluated
+  review
+}
+
+model User {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  password  String
+  name      String
+  role      UserRole
+  createdAt DateTime @default(now()) @map("created_at")
+
+  papers              Paper[]
+  assignments         EvaluatorAssignment[]
+  assignedBooklets    Booklet[]             @relation("AssignedEvaluator")
+  blankPages          BlankPage[]
+
+  @@map("users")
+}
+
+model Paper {
+  id        String      @id @default(uuid())
+  title     String
+  subject   String
+  examDate  DateTime    @map("exam_date") @db.Date
+  status    PaperStatus @default(draft)
+  createdBy String      @map("created_by")
+  createdAt DateTime    @default(now()) @map("created_at")
+
+  creator     User                  @relation(fields: [createdBy], references: [id])
+  documents   PaperDocument[]
+  questions   Question[]
+  booklets    Booklet[]
+  assignments EvaluatorAssignment[]
+
+  @@map("papers")
+}
+
+model PaperDocument {
+  id          String   @id @default(uuid())
+  paperId     String   @map("paper_id")
+  docType     DocType  @map("doc_type")
+  storagePath String   @map("storage_path")
+  uploadedAt  DateTime @default(now()) @map("uploaded_at")
+
+  paper Paper @relation(fields: [paperId], references: [id], onDelete: Cascade)
+
+  @@map("paper_documents")
+}
+
+model Question {
+  id             String     @id @default(uuid())
+  paperId        String     @map("paper_id")
+  questionNumber String     @map("question_number")
+  fullMarks      Int        @map("full_marks")
+  choiceGroup    String?    @map("choice_group")
+  choiceType     ChoiceType @default(none) @map("choice_type")
+  choiceN        Int?       @map("choice_n")
+  displayOrder   Int        @map("display_order")
+
+  paper Paper  @relation(fields: [paperId], references: [id], onDelete: Cascade)
+  marks Mark[]
+
+  @@map("questions")
+}
+
+model Booklet {
+  id           String        @id @default(uuid())
+  paperId      String        @map("paper_id")
+  internalCode String        @unique @map("internal_code")
+  studentName  String        @map("student_name")
+  rollNumber   String        @map("roll_number")
+  seatNumber   String        @map("seat_number")
+  storagePath  String        @map("storage_path")
+  status       BookletStatus @default(pending)
+  assignedTo   String?       @map("assigned_to")
+  totalMarks   Float?        @map("total_marks")
+  evaluatedAt  DateTime?     @map("evaluated_at")
+  createdAt    DateTime      @default(now()) @map("created_at")
+
+  paper      Paper      @relation(fields: [paperId], references: [id], onDelete: Cascade)
+  evaluator  User?      @relation("AssignedEvaluator", fields: [assignedTo], references: [id])
+  marks      Mark[]
+  blankPages BlankPage[]
+
+  @@map("booklets")
+}
+
+model Mark {
+  id           String   @id @default(uuid())
+  bookletId    String   @map("booklet_id")
+  questionId   String   @map("question_id")
+  awardedMarks Float    @map("awarded_marks") @db.DoublePrecision
+  isNa         Boolean  @default(false) @map("is_na")
+  pageNumber   Int      @map("page_number")
+  xPercent     Float    @map("x_percent") @db.DoublePrecision
+  yPercent     Float    @map("y_percent") @db.DoublePrecision
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  booklet  Booklet  @relation(fields: [bookletId], references: [id], onDelete: Cascade)
+  question Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@map("marks")
+}
+
+model BlankPage {
+  id         String   @id @default(uuid())
+  bookletId  String   @map("booklet_id")
+  pageNumber Int      @map("page_number")
+  stampedBy  String   @map("stamped_by")
+  stampedAt  DateTime @default(now()) @map("stamped_at")
+
+  booklet Booklet @relation(fields: [bookletId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [stampedBy], references: [id])
+
+  @@unique([bookletId, pageNumber])
+  @@map("blank_pages")
+}
+
+model EvaluatorAssignment {
+  id          String   @id @default(uuid())
+  paperId     String   @map("paper_id")
+  evaluatorId String   @map("evaluator_id")
+  assignedAt  DateTime @default(now()) @map("assigned_at")
+
+  paper     Paper @relation(fields: [paperId], references: [id], onDelete: Cascade)
+  evaluator User  @relation(fields: [evaluatorId], references: [id])
+
+  @@unique([paperId, evaluatorId])
+  @@map("evaluator_assignments")
+}
